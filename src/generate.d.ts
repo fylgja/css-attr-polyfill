@@ -28,7 +28,8 @@ export type GenerateResult = {
  *
  * @param {{ selector: string, prop: string, value: string }} declaration
  * @param {(attribute: string) => Iterable<string>} resolveValues known values per attribute
- * @param {{ maxValues?: number }} [options]
+ * @param {{ maxValues?: number, handled?: Map<string, Set<string>> }} [options]
+ *   `handled` lists values the stylesheet already targets with an exact attribute selector
  * @returns {GenerateResult}
  */
 export declare function generateFallbacks(declaration: {
@@ -37,4 +38,5 @@ export declare function generateFallbacks(declaration: {
     value: string;
 }, resolveValues: (attribute: string) => Iterable<string>, options?: {
     maxValues?: number;
+    handled?: Map<string, Set<string>>;
 }): GenerateResult;

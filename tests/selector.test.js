@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { injectAttrValue } from "../src/selector.js";
+import { collectExactAttrValues, injectAttrValue } from "../src/selector.js";
 
 describe("injectAttrValue", () => {
 	it("narrows an existing bare attribute selector in place", () => {
@@ -92,6 +92,25 @@ describe("injectAttrValue", () => {
 		assert.equal(
 			injectAttrValue("[data-py][data-py]", "data-py", "2"),
 			'[data-py][data-py]:where([data-py="2"])',
+		);
+	});
+});
+
+describe("collectExactAttrValues", () => {
+	it("collects exact matches across branches and compounds", () => {
+		assert.deepEqual(
+			collectExactAttrValues('[data-mx="auto"], .a:where([data-my=auto]) > p'),
+			[
+				["data-mx", "auto"],
+				["data-my", "auto"],
+			],
+		);
+	});
+
+	it("ignores bare and non exact attribute selectors", () => {
+		assert.deepEqual(
+			collectExactAttrValues('[data-mx], [data-my^="a"], [data-py~="b"]'),
+			[],
 		);
 	});
 });

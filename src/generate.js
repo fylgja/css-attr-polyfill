@@ -23,12 +23,14 @@ export const DEFAULT_MAX_VALUES = 250;
  *
  * @param {{ selector: string, prop: string, value: string }} declaration
  * @param {(attribute: string) => Iterable<string>} resolveValues known values per attribute
- * @param {{ maxValues?: number }} [options]
+ * @param {{ maxValues?: number, handled?: Map<string, Set<string>> }} [options]
+ *   `handled` lists values the stylesheet already targets with an exact attribute selector
  * @returns {GenerateResult}
  */
 export function generateFallbacks(declaration, resolveValues, options = {}) {
 	const { selector, prop, value } = declaration;
 	const maxValues = options.maxValues ?? DEFAULT_MAX_VALUES;
+	const handled = options.handled ?? new Map();
 	const warnings = [];
 	const refs = parseAttrRefs(value);
 
@@ -76,7 +78,8 @@ export function generateFallbacks(declaration, resolveValues, options = {}) {
 
 		const substitution = renderValue(candidate, ref.type);
 		if (substitution === null) {
-			invalid.push(candidate);
+			// A value like `auto` with its own `[data-mx="auto"]` rule is intended, not a typo.
+			if (!handled.get(ref.name)?.has(candidate)) invalid.push(candidate);
 			continue;
 		}
 

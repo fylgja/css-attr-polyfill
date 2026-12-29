@@ -120,3 +120,27 @@ export function injectAttrValue(selector, attribute, value) {
 		});
 	}).processSync(selector);
 }
+
+/**
+ * Collect every exact `[attribute="value"]` match in a selector.
+ *
+ * @param {string} selector source selector text
+ * @returns {Array<[string, string]>} attribute name and value pairs
+ */
+export function collectExactAttrValues(selector) {
+	/** @type {Array<[string, string]>} */
+	const pairs = [];
+
+	try {
+		parser((root) => {
+			root.walkAttributes((node) => {
+				if (node.operator === "=" && node.value !== undefined)
+					pairs.push([node.attribute, node.value]);
+			});
+		}).processSync(selector);
+	} catch {
+		// An unparsable selector cannot vouch for any value.
+	}
+
+	return pairs;
+}

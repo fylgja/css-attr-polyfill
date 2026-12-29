@@ -1,4 +1,5 @@
 import { generateFallbacks } from "./generate.js";
+import { collectExactAttrValues } from "./selector.js";
 import { createResolver, parseAnnotations } from "./safelist.js";
 import {
 	collectComments,
@@ -52,7 +53,7 @@ function formatGuard(condition, rules, indent, unit) {
  *
  * @param {import("./stylesheet.js").Rule} rule
  * @param {(attribute: string) => string[]} resolve
- * @param {{ maxValues?: number }} options
+ * @param {{ maxValues?: number, handled?: Map<string, Set<string>> }} options
  * @returns {{ rules: FallbackRule[], warnings: string[] }}
  */
 function buildRulesFor(rule, resolve, options) {
@@ -195,6 +196,16 @@ export function transform(css, options = {}) {
 
 	const warnings = [];
 
+	/** @type {Map<string, Set<string>>} */
+	const handled = new Map();
+	walkRules(nodes, (rule) => {
+		for (const [attribute, value] of collectExactAttrValues(rule.selector)) {
+			const values = handled.get(attribute) ?? new Set();
+			values.add(value);
+			handled.set(attribute, values);
+		}
+	});
+
 	// Only worth reporting when nothing else supplies the attribute's values.
 	for (const attribute of dynamic) {
 		if (resolve(attribute).length === 0) {
@@ -209,7 +220,7 @@ export function transform(css, options = {}) {
 	const pending = [];
 
 	walkRules(nodes, (rule, ancestry) => {
-		const built = buildRulesFor(rule, resolve, { maxValues });
+		const built = buildRulesFor(rule, resolve, { handled, maxValues });
 		warnings.push(...built.warnings);
 		if (built.rules.length)
 			pending.push({ ancestry, rule, rules: built.rules });

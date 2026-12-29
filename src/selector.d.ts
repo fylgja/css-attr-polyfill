@@ -10,3 +10,10 @@
  * @returns {string}
  */
 export declare function injectAttrValue(selector: string, attribute: string, value: string): string;
+/**
+ * Collect every exact `[attribute="value"]` match in a selector.
+ *
+ * @param {string} selector source selector text
+ * @returns {Array<[string, string]>} attribute name and value pairs
+ */
+export declare function collectExactAttrValues(selector: string): Array<[string, string]>;

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 [unreleased]: https://github.com/fylgja/css-attr-polyfill/compare/1.0.0...HEAD
 
+### Changed
+
+- Values that are invalid for the `attr()` type no longer produce a warning when the stylesheet already has an exact attribute rule for them, such as `[data-mx="auto"]`.
+
 ## 1.0.0 - 2026-09-07
 
 Initial Release 🎉

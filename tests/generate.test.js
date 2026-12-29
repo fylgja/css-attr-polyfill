@@ -70,6 +70,21 @@ describe("generateFallbacks", () => {
 		assert.match(warnings[0], /"oops"/);
 	});
 
+	it("does not warn about invalid values the stylesheet already handles", () => {
+		const { rules, warnings } = generateFallbacks(
+			spacing,
+			resolver({ "data-py": ["1", "auto", "oops"] }),
+			{ handled: new Map([["data-py", new Set(["auto"])]]) },
+		);
+		assert.deepEqual(
+			rules.map((r) => r.selector),
+			["[data-py]", '[data-py="1"]'],
+		);
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0], /"oops"/);
+		assert.doesNotMatch(warnings[0], /"auto"/);
+	});
+
 	it("deduplicates repeated values", () => {
 		const { rules } = generateFallbacks(
 			spacing,
