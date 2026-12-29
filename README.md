@@ -203,7 +203,7 @@ Values are validated against the declared type. `data-py="abc"` against `type(<n
 produces no rule, because native `attr()` would resolve to its fallback there too.
 
 Lists work with the `+` (space separated) and `#` (comma separated) multipliers, such as
-`type(<custom-ident>+)` for `data-align="center space-between"`. Each item is validated on
+`type(<custom-ident>+)` for `data-place="center space-between"`. Each item is validated on
 its own, and one invalid item rejects the whole value. `<string>` and `<url>` take no
 multiplier, since their values can hold the separator themselves.
 Such values are reported as a warning, unless the stylesheet already targets them with an
