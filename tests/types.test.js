@@ -98,4 +98,42 @@ describe("syntax and unit lookups", () => {
 		assert.ok(isAttrUnit("%"));
 		assert.ok(!isAttrUnit("bananas"));
 	});
+
+	it("recognises + and # multipliers on splittable syntaxes", () => {
+		assert.ok(isKnownSyntax("<custom-ident>+"));
+		assert.ok(isKnownSyntax("<length>#"));
+		assert.ok(!isKnownSyntax("<weird>+"));
+		assert.ok(!isKnownSyntax("<string>+"));
+		assert.ok(!isKnownSyntax("<url>#"));
+	});
+});
+
+describe("renderValue with multipliers", () => {
+	it("joins space separated items for +", () => {
+		assert.equal(
+			renderValue("center  space-between", syntax("<custom-ident>+")),
+			"center space-between",
+		);
+		assert.equal(renderValue("end", syntax("<custom-ident>+")), "end");
+	});
+
+	it("joins comma separated items for #", () => {
+		assert.equal(
+			renderValue("1px,2px , 3px", syntax("<length>#")),
+			"1px, 2px, 3px",
+		);
+	});
+
+	it("keeps functions intact while splitting", () => {
+		assert.equal(
+			renderValue("rgb(0 0 0) red", syntax("<color>+")),
+			"rgb(0 0 0) red",
+		);
+	});
+
+	it("rejects lists with an invalid or empty item", () => {
+		assert.equal(renderValue("center 2px", syntax("<custom-ident>+")), null);
+		assert.equal(renderValue("1px,,2px", syntax("<length>#")), null);
+		assert.equal(renderValue("", syntax("<custom-ident>+")), null);
+	});
 });

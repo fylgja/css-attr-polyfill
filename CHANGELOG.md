@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 [unreleased]: https://github.com/fylgja/css-attr-polyfill/compare/1.0.1...HEAD
 
+### Added
+
+- Support for the `+` and `#` multipliers in `type()`, such as `type(<custom-ident>+)`, so an attribute can hold a space or comma separated list.
+
 ## 1.0.1 - 2026-12-29
 
 ### Changed

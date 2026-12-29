@@ -319,14 +319,70 @@ export function quoteString(value) {
 	return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** Bases whose values may contain separators of their own, so they cannot be split. */
+const UNSPLITTABLE = new Set(["<string>", "<url>"]);
+
 /**
- * Whether a `type()` syntax string is supported.
+ * Split a `type()` syntax into its base and its `+` (space) or `#` (comma) multiplier.
+ *
+ * @param {string} syntax
+ * @returns {{ base: string, multiplier: "" | "+" | "#" } | null} null when unsupported
+ */
+function parseSyntax(syntax) {
+	const last = syntax.at(-1);
+	const multiplier = last === "+" || last === "#" ? last : "";
+	const base = multiplier ? syntax.slice(0, -1) : syntax;
+
+	if (!Object.hasOwn(SYNTAX, base)) return null;
+	if (multiplier && UNSPLITTABLE.has(base)) return null;
+	return { base, multiplier };
+}
+
+/**
+ * Split a value on a separator, ignoring separators nested in functions or quotes.
+ *
+ * @param {string} value
+ * @param {"+" | "#"} multiplier `+` splits on whitespace, `#` on commas
+ * @returns {string[]} trimmed items, empty ones included so the caller can reject them
+ */
+function splitTopLevel(value, multiplier) {
+	const items = [];
+	let depth = 0;
+	let quote = "";
+	let current = "";
+
+	for (const char of value) {
+		if (quote) {
+			if (char === quote) quote = "";
+		} else if (char === '"' || char === "'") {
+			quote = char;
+		} else if (char === "(") {
+			depth++;
+		} else if (char === ")") {
+			depth--;
+		} else if (depth === 0) {
+			const separates = multiplier === "#" ? char === "," : /\s/.test(char);
+			if (separates) {
+				if (multiplier === "#" || current) items.push(current.trim());
+				current = "";
+				continue;
+			}
+		}
+		current += char;
+	}
+
+	if (multiplier === "#" || current) items.push(current.trim());
+	return items;
+}
+
+/**
+ * Whether a `type()` syntax string is supported, including `+` and `#` multipliers.
  *
  * @param {string} syntax
  * @returns {boolean}
  */
 export function isKnownSyntax(syntax) {
-	return Object.hasOwn(SYNTAX, syntax);
+	return parseSyntax(syntax) !== null;
 }
 
 /**
@@ -360,10 +416,20 @@ export function renderValue(value, type) {
 		}
 
 		case "syntax": {
-			const check = SYNTAX[type.syntax];
-			if (!check || !check(trimmed)) return null;
-			if (type.syntax === "<string>") return quoteString(value);
-			if (type.syntax === "<url>") return `url(${quoteString(value)})`;
+			const parsed = parseSyntax(type.syntax);
+			if (!parsed) return null;
+			const check = SYNTAX[parsed.base];
+
+			if (parsed.multiplier) {
+				const items = splitTopLevel(trimmed, parsed.multiplier);
+				if (!items.length || !items.every((item) => item && check(item)))
+					return null;
+				return items.join(parsed.multiplier === "#" ? ", " : " ");
+			}
+
+			if (!check(trimmed)) return null;
+			if (parsed.base === "<string>") return quoteString(value);
+			if (parsed.base === "<url>") return `url(${quoteString(value)})`;
 			return trimmed;
 		}
 

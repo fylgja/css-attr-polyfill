@@ -13,7 +13,7 @@
  */
 export declare function quoteString(value: string): string;
 /**
- * Whether a `type()` syntax string is supported.
+ * Whether a `type()` syntax string is supported, including `+` and `#` multipliers.
  *
  * @param {string} syntax
  * @returns {boolean}
