@@ -201,6 +201,9 @@ value in the `attr()` fallback argument, exactly as an invalid attribute value w
 
 Values are validated against the declared type. `data-py="abc"` against `type(<number>)`
 produces no rule, because native `attr()` would resolve to its fallback there too.
+Such values are reported as a warning, unless the stylesheet already targets them with an
+exact match. A keyword like `auto` with its own `[data-mx="auto"]` rule is treated as
+intended and stays silent.
 
 Attribute values are always quoted in generated selectors. `[data-py=2]` is invalid CSS,
 since unquoted attribute values must be valid identifiers.

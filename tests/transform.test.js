@@ -126,6 +126,22 @@ describe("transform", () => {
 		});
 		assert.doesNotThrow(() => postcss.parse(css));
 	});
+
+	it("does not warn about invalid values with their own exact rule", () => {
+		const source = `${SPACING}\n@media (width >= 30rem) { [data-py="auto"] { padding-block: auto; } }`;
+		const { warnings } = transform(source, {
+			safelist: { "data-py": ["2", "auto"] },
+		});
+		assert.deepEqual(warnings, []);
+	});
+
+	it("still warns about invalid values without an exact rule", () => {
+		const { warnings } = transform(SPACING, {
+			safelist: { "data-py": ["2", "auto"] },
+		});
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0], /"auto"/);
+	});
 });
 
 describe("fixtures", () => {
