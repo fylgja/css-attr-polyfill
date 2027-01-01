@@ -35,14 +35,37 @@ export function expandSpec(spec) {
 		return expandRange(String(from), String(to), String(step));
 	}
 
-	const text = String(spec);
-	const range = RANGE.exec(text);
-	if (range) return expandRange(range[1], range[2], range[3] ?? "1");
+	// Each item may be a range of its own, as in "0.5, 1..12, 14".
+	return splitList(String(spec)).flatMap((part) => {
+		const range = RANGE.exec(part);
+		return range ? expandRange(range[1], range[2], range[3] ?? "1") : [part];
+	});
+}
 
-	return text
-		.split(",")
-		.map((part) => part.trim())
-		.filter(Boolean);
+/**
+ * Split a comma separated list, keeping commas inside functions such as min().
+ *
+ * @param {string} text
+ * @returns {string[]} trimmed, non empty items
+ */
+function splitList(text) {
+	const items = [];
+	let depth = 0;
+	let current = "";
+
+	for (const char of text) {
+		if (char === "(") depth++;
+		else if (char === ")") depth--;
+		else if (char === "," && depth === 0) {
+			items.push(current);
+			current = "";
+			continue;
+		}
+		current += char;
+	}
+	items.push(current);
+
+	return items.map((item) => item.trim()).filter(Boolean);
 }
 
 /**
