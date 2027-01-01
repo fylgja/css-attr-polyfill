@@ -1,4 +1,5 @@
 import { generateFallbacks } from "./generate.js";
+import { parseAttrRefs } from "./parse-attr.js";
 import { collectExactAttrValues } from "./selector.js";
 import { createResolver, parseAnnotations } from "./safelist.js";
 import {
@@ -89,6 +90,31 @@ function buildRulesFor(rule, resolve, options) {
 		selector,
 	}));
 	return { rules, warnings };
+}
+
+/**
+ * Every attribute read by an attr() somewhere in the stylesheet.
+ *
+ * @param {import("./stylesheet.js").Node[]} nodes
+ * @returns {Set<string>}
+ */
+function collectPolyfilledAttrs(nodes) {
+	const names = new Set();
+	walkRules(nodes, (rule) => {
+		for (const { value } of declarationsOf(rule))
+			for (const ref of parseAttrRefs(value)) names.add(ref.name);
+	});
+	return names;
+}
+
+/**
+ * @param {import("./stylesheet.js").Rule} rule
+ * @returns {Array<{ prop: string, value: string }>}
+ */
+function declarationsOf(rule) {
+	return rule.nodes
+		.filter((node) => node.type === "declaration")
+		.map(({ prop, value }) => ({ prop, value }));
 }
 
 /**
@@ -218,12 +244,24 @@ export function transform(css, options = {}) {
 
 	/** @type {Array<{ ancestry: import("./stylesheet.js").AtRule[], rule: import("./stylesheet.js").Rule, rules: FallbackRule[] }>} */
 	const pending = [];
+	const polyfilled = mode === "split" ? collectPolyfilledAttrs(nodes) : new Set();
 
 	walkRules(nodes, (rule, ancestry) => {
 		const built = buildRulesFor(rule, resolve, { handled, maxValues });
 		warnings.push(...built.warnings);
-		if (built.rules.length)
+		if (built.rules.length) {
 			pending.push({ ancestry, rule, rules: built.rules });
+			return;
+		}
+
+		// The fallback sheet loads after the source, so its bare `[data-mx]` rule would
+		// beat a source `[data-mx="auto"]` of equal specificity. Repeating the exact rule
+		// in the fallback puts it back after the rule it has to win from.
+		const exact = collectExactAttrValues(rule.selector);
+		if (exact.some(([attribute]) => polyfilled.has(attribute))) {
+			const rules = [{ selector: rule.selector, declarations: declarationsOf(rule) }];
+			pending.push({ ancestry, rule, rules });
+		}
 	});
 
 	if (mode === "split") {
