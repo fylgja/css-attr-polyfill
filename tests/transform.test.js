@@ -92,6 +92,26 @@ describe("transform", () => {
 		assert.equal(guards.length, 1);
 	});
 
+	it("repeats exact attribute rules after the fallback in split mode", () => {
+		const source = `${SPACING}\n[data-py="auto"] { padding-block: auto; }\n[data-theme="dark"] { color: red; }`;
+		const { fallback } = transform(source, {
+			mode: "split",
+			safelist: { "data-py": "0..1" },
+		});
+		const selectors = [];
+		postcss.parse(fallback).walkRules((node) => selectors.push(node.selector));
+		assert.equal(selectors.at(-1), '[data-py="auto"]');
+		assert.ok(fallback.includes("padding-block: auto"));
+		// Only attributes that get a fallback need the repeat.
+		assert.ok(!fallback.includes("data-theme"));
+	});
+
+	it("does not repeat exact attribute rules in combined mode", () => {
+		const source = `${SPACING}\n[data-py="auto"] { padding-block: auto; }`;
+		const { css } = transform(source, { safelist: { "data-py": "0..1" } });
+		assert.equal(css.match(/\[data-py="auto"\]/g).length, 1);
+	});
+
 	it("merges declarations that share a generated selector", () => {
 		const source = `[data-size] {
             block-size: calc(var(--spacing) * attr(data-size type(<number>), 1));

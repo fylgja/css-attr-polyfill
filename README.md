@@ -189,6 +189,10 @@ only the fallbacks, mirroring any `@layer`, `@media` or `@container` nesting. Th
 guard sits innermost so layer names still register. **Load the fallback stylesheet after the
 source**, for the same reason combined mode places it after.
 
+Because the fallback loads last, its bare `[data-mx]` rule would beat a source rule like
+`[data-mx="auto"]` of the same specificity. Split mode therefore repeats such exact
+attribute rules in the fallback, after the generated ones, for every attribute it polyfills.
+
 ## What it will not do
 
 **Runtime bound attributes.** `:data-py="n"` in Vue, `data-py={n}` in JSX or anything set
