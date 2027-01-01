@@ -6,6 +6,8 @@
  * a rule for an unparseable value would diverge from browser behaviour.
  */
 
+import valueParser from "postcss-value-parser";
+
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const INTEGER = /^[+-]?\d+$/;
 const IDENT = /^-{0,2}(?:[A-Za-z_]|[^\x00-\x7F])(?:[\w-]|[^\x00-\x7F])*$/;
@@ -291,18 +293,98 @@ function isCustomIdent(value) {
 	return IDENT.test(value) && !CSS_WIDE_KEYWORDS.has(value.toLowerCase());
 }
 
+const MATH_FN = new Set([
+	"calc",
+	"min",
+	"max",
+	"clamp",
+	"round",
+	"mod",
+	"rem",
+	"abs",
+	"sign",
+	"sin",
+	"cos",
+	"tan",
+	"asin",
+	"acos",
+	"atan",
+	"atan2",
+	"pow",
+	"sqrt",
+	"hypot",
+	"log",
+	"exp",
+]);
+
+/** Functions whose contents cannot be checked before the browser resolves them. */
+const OPAQUE_FN = new Set(["var", "env", "attr"]);
+
+/**
+ * Whether a value is a single math function whose dimensions fit the allowed units.
+ *
+ * The resolved type is only checked loosely: every dimension inside must use one of the
+ * allowed units, and plain numbers are always fine since they scale the rest.
+ * Anything inside var(), env() or attr() is left for the browser to resolve.
+ *
+ * @param {string} value
+ * @param {Set<string>} units lowercased units the declared type accepts, `%` included
+ * @returns {boolean}
+ */
+function isMath(value, units) {
+	if (!value.endsWith(")")) return false;
+
+	const { nodes } = valueParser(value);
+	const [root] = nodes;
+	if (nodes.length !== 1 || root.type !== "function") return false;
+	if (!MATH_FN.has(root.value.toLowerCase())) return false;
+
+	let valid = true;
+	valueParser.walk(root.nodes, (node) => {
+		if (!valid) return false;
+		if (node.type === "function") {
+			const name = node.value.toLowerCase();
+			if (OPAQUE_FN.has(name)) return false;
+			// An unnamed function is a plain parenthesised group, as in calc((1px + 2px) * 2).
+			if (name && !MATH_FN.has(name)) valid = false;
+			return undefined;
+		}
+		if (node.type !== "word") return undefined;
+		const parts = splitDimension(node.value);
+		if (parts && !units.has(parts.unit)) valid = false;
+		return undefined;
+	});
+	return valid;
+}
+
+const NO_UNITS = new Set();
+const PERCENT = new Set(["%"]);
+const LENGTH_PERCENT = new Set([...UNITS.length, "%"]);
+
+/**
+ * Accept a literal matched by `check`, or a math function using only `units`.
+ *
+ * @param {(value: string) => boolean} check
+ * @param {Set<string>} units
+ * @returns {(value: string) => boolean}
+ */
+const orMath = (check, units) => (v) => check(v) || isMath(v, units);
+
 /** Predicates for each `type(<syntax>)` this package understands. */
 const SYNTAX = {
-	"<number>": (v) => NUMBER.test(v),
-	"<integer>": (v) => INTEGER.test(v),
-	"<length>": (v) => isDimension(v, "length"),
-	"<angle>": (v) => isDimension(v, "angle"),
-	"<time>": (v) => isDimension(v, "time"),
-	"<resolution>": (v) => isDimension(v, "resolution"),
-	"<frequency>": (v) => isDimension(v, "frequency"),
+	"<number>": orMath((v) => NUMBER.test(v), NO_UNITS),
+	"<integer>": orMath((v) => INTEGER.test(v), NO_UNITS),
+	"<length>": orMath((v) => isDimension(v, "length"), UNITS.length),
+	"<angle>": orMath((v) => isDimension(v, "angle"), UNITS.angle),
+	"<time>": orMath((v) => isDimension(v, "time"), UNITS.time),
+	"<resolution>": orMath((v) => isDimension(v, "resolution"), UNITS.resolution),
+	"<frequency>": orMath((v) => isDimension(v, "frequency"), UNITS.frequency),
 	"<flex>": (v) => isDimension(v, "flex"),
-	"<percentage>": isPercentage,
-	"<length-percentage>": (v) => isDimension(v, "length") || isPercentage(v),
+	"<percentage>": orMath(isPercentage, PERCENT),
+	"<length-percentage>": orMath(
+		(v) => isDimension(v, "length") || isPercentage(v),
+		LENGTH_PERCENT,
+	),
 	"<color>": isColor,
 	"<custom-ident>": isCustomIdent,
 	"<string>": () => true,
@@ -323,19 +405,42 @@ export function quoteString(value) {
 const UNSPLITTABLE = new Set(["<string>", "<url>"]);
 
 /**
- * Split a `type()` syntax into its base and its `+` (space) or `#` (comma) multiplier.
+ * @typedef {object} SyntaxComponent
+ * @property {string} base a `<type>` name, or a bare keyword
+ * @property {"" | "+" | "#"} multiplier `+` for a space list, `#` for a comma list
+ * @property {(value: string) => boolean} check validates a single item
+ */
+
+/**
+ * Parse one `|` separated component: a known `<type>` or a keyword, plus a multiplier.
+ *
+ * @param {string} component
+ * @returns {SyntaxComponent | null} null when unsupported
+ */
+function parseComponent(component) {
+	const last = component.at(-1);
+	const multiplier = last === "+" || last === "#" ? last : "";
+	const base = multiplier ? component.slice(0, -1) : component;
+
+	if (Object.hasOwn(SYNTAX, base)) {
+		if (multiplier && UNSPLITTABLE.has(base)) return null;
+		return { base, multiplier, check: SYNTAX[base] };
+	}
+
+	// Keywords match exactly, the same way @property syntax treats them.
+	if (isCustomIdent(base)) return { base, multiplier, check: (v) => v === base };
+	return null;
+}
+
+/**
+ * Split a `type()` syntax into its `|` separated components.
  *
  * @param {string} syntax
- * @returns {{ base: string, multiplier: "" | "+" | "#" } | null} null when unsupported
+ * @returns {SyntaxComponent[] | null} null when any component is unsupported
  */
 function parseSyntax(syntax) {
-	const last = syntax.at(-1);
-	const multiplier = last === "+" || last === "#" ? last : "";
-	const base = multiplier ? syntax.slice(0, -1) : syntax;
-
-	if (!Object.hasOwn(SYNTAX, base)) return null;
-	if (multiplier && UNSPLITTABLE.has(base)) return null;
-	return { base, multiplier };
+	const components = syntax.split("|").map((part) => parseComponent(part.trim()));
+	return components.every(Boolean) ? components : null;
 }
 
 /**
@@ -376,7 +481,7 @@ function splitTopLevel(value, multiplier) {
 }
 
 /**
- * Whether a `type()` syntax string is supported, including `+` and `#` multipliers.
+ * Whether a `type()` syntax string is supported, including multipliers and `|` unions.
  *
  * @param {string} syntax
  * @returns {boolean}
@@ -393,6 +498,27 @@ export function isKnownSyntax(syntax) {
  */
 export function isAttrUnit(unit) {
 	return ALL_UNITS.has(unit.toLowerCase());
+}
+
+/**
+ * Render a value against a single syntax component.
+ *
+ * @param {string} value raw attribute value
+ * @param {string} trimmed the same value without surrounding whitespace
+ * @param {SyntaxComponent} component
+ * @returns {string | null}
+ */
+function renderComponent(value, trimmed, { base, multiplier, check }) {
+	if (multiplier) {
+		const items = splitTopLevel(trimmed, multiplier);
+		if (!items.length || !items.every((item) => item && check(item))) return null;
+		return items.join(multiplier === "#" ? ", " : " ");
+	}
+
+	if (!check(trimmed)) return null;
+	if (base === "<string>") return quoteString(value);
+	if (base === "<url>") return `url(${quoteString(value)})`;
+	return trimmed;
 }
 
 /**
@@ -416,21 +542,14 @@ export function renderValue(value, type) {
 		}
 
 		case "syntax": {
-			const parsed = parseSyntax(type.syntax);
-			if (!parsed) return null;
-			const check = SYNTAX[parsed.base];
-
-			if (parsed.multiplier) {
-				const items = splitTopLevel(trimmed, parsed.multiplier);
-				if (!items.length || !items.every((item) => item && check(item)))
-					return null;
-				return items.join(parsed.multiplier === "#" ? ", " : " ");
+			const components = parseSyntax(type.syntax);
+			if (!components) return null;
+			// Like native attr(), the first component the value parses as wins.
+			for (const component of components) {
+				const rendered = renderComponent(value, trimmed, component);
+				if (rendered !== null) return rendered;
 			}
-
-			if (!check(trimmed)) return null;
-			if (parsed.base === "<string>") return quoteString(value);
-			if (parsed.base === "<url>") return `url(${quoteString(value)})`;
-			return trimmed;
+			return null;
 		}
 
 		default:
