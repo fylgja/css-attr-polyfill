@@ -153,9 +153,14 @@ and values accept ranges, lists or arrays.
     "data-*": "0..12 by 0.5",
     "anchor": "--tip, --menu",
     "data-cols": [1, 2, 3, 4],
+    "data-px": "0.5, 1..12, 16",
+    "data-w": "min(100%, 40rem), auto",
   }
 }
 ```
+
+A list can mix single values and ranges, and commas inside a function such as `min()` do
+not split the value.
 
 **In CSS annotations.** Useful when the stylesheet is distributed on its own, since the
 values travel with it.
@@ -202,13 +207,22 @@ value in the `attr()` fallback argument, exactly as an invalid attribute value w
 Values are validated against the declared type. `data-py="abc"` against `type(<number>)`
 produces no rule, because native `attr()` would resolve to its fallback there too.
 
+Such values are reported as a warning, unless the stylesheet already targets them with an
+exact match. A keyword like `auto` with its own `[data-mx="auto"]` rule is treated as
+intended and stays silent.
+
 Lists work with the `+` (space separated) and `#` (comma separated) multipliers, such as
 `type(<custom-ident>+)` for `data-place="center space-between"`. Each item is validated on
 its own, and one invalid item rejects the whole value. `<string>` and `<url>` take no
 multiplier, since their values can hold the separator themselves.
-Such values are reported as a warning, unless the stylesheet already targets them with an
-exact match. A keyword like `auto` with its own `[data-mx="auto"]` rule is treated as
-intended and stays silent.
+
+Numeric types also accept math functions, so `data-w="min(100%, 40rem)"` is valid against
+`type(<length-percentage>)`. Every dimension inside must use a unit the type accepts, so
+`calc(10deg)` is rejected for `<length>`. Anything inside `var()` is left for the browser.
+
+Several types or keywords can be combined with `|`, such as
+`type(<length-percentage> | auto | fit-content)`. A value renders as the first component it
+parses as. Keywords match exactly, so `AUTO` does not match `auto`.
 
 Attribute values are always quoted in generated selectors. `[data-py=2]` is invalid CSS,
 since unquoted attribute values must be valid identifiers.
