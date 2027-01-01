@@ -12,8 +12,22 @@
  * @returns {string}
  */
 export declare function quoteString(value: string): string;
+export type SyntaxComponent = {
+    /**
+     * a `<type>` name, or a bare keyword
+     */
+    base: string;
+    /**
+     * `+` for a space list, `#` for a comma list
+     */
+    multiplier: "" | "+" | "#";
+    /**
+     * validates a single item
+     */
+    check: (value: string) => boolean;
+};
 /**
- * Whether a `type()` syntax string is supported, including `+` and `#` multipliers.
+ * Whether a `type()` syntax string is supported, including multipliers and `|` unions.
  *
  * @param {string} syntax
  * @returns {boolean}

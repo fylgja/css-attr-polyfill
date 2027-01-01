@@ -44,6 +44,17 @@ describe("expandSpec", () => {
 		]);
 	});
 
+	it("expands ranges inside a comma list", () => {
+		assert.deepEqual(expandSpec("0.5, 1..3, 14"), ["0.5", "1", "2", "3", "14"]);
+	});
+
+	it("keeps commas inside functions", () => {
+		assert.deepEqual(expandSpec("min(100%, 10rem), auto"), [
+			"min(100%, 10rem)",
+			"auto",
+		]);
+	});
+
 	it("rejects a zero step rather than looping forever", () => {
 		assert.throws(
 			() => expandSpec({ from: 0, to: 2, step: 0 }),

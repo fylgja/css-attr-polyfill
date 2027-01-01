@@ -6,7 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-[unreleased]: https://github.com/fylgja/css-attr-polyfill/compare/1.0.2...HEAD
+[unreleased]: https://github.com/fylgja/css-attr-polyfill/compare/1.0.3...HEAD
+
+## 1.0.3 - 2027-01-01
+
+### Added
+
+- Math functions such as `calc()`, `min()` and `clamp()` are valid values for numeric types, so `data-w="min(100%, 40rem)"` works against `type(<length-percentage>)`.
+- Union syntax in `type()`, such as `type(<length-percentage> | auto)`, mixing types and keywords.
+- Safelist lists can mix single values and ranges, such as `"0.5, 1..12, 16"`.
+
+### Fixed
+
+- Safelist values with a comma inside a function, such as `min(100%, 10rem)`, are no longer split in two.
 
 ## 1.0.2 - 2026-12-29
 

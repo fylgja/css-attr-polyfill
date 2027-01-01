@@ -137,3 +137,81 @@ describe("renderValue with multipliers", () => {
 		assert.equal(renderValue("", syntax("<custom-ident>+")), null);
 	});
 });
+
+describe("renderValue with math functions", () => {
+	it("accepts math functions for numeric types", () => {
+		assert.equal(
+			renderValue("calc(100% - 2rem)", syntax("<length-percentage>")),
+			"calc(100% - 2rem)",
+		);
+		assert.equal(
+			renderValue("min(100%, 40rem)", syntax("<length-percentage>")),
+			"min(100%, 40rem)",
+		);
+		assert.equal(
+			renderValue("clamp(1rem, 5vw, 3rem)", syntax("<length>")),
+			"clamp(1rem, 5vw, 3rem)",
+		);
+		assert.equal(renderValue("calc(2 * 3)", syntax("<integer>")), "calc(2 * 3)");
+		assert.equal(renderValue("calc(45deg * 2)", syntax("<angle>")), "calc(45deg * 2)");
+	});
+
+	it("accepts nested groups and leaves var() to the browser", () => {
+		assert.equal(
+			renderValue("calc((1px + 2px) * 2)", syntax("<length>")),
+			"calc((1px + 2px) * 2)",
+		);
+		assert.equal(
+			renderValue("calc(var(--gap, 1deg) * 2)", syntax("<length>")),
+			"calc(var(--gap, 1deg) * 2)",
+		);
+	});
+
+	it("rejects units the type does not accept", () => {
+		assert.equal(renderValue("calc(1rem * 2)", syntax("<number>")), null);
+		assert.equal(renderValue("calc(10deg)", syntax("<length>")), null);
+		assert.equal(renderValue("min(50%, 1px)", syntax("<percentage>")), null);
+	});
+
+	it("rejects other functions and trailing tokens", () => {
+		assert.equal(renderValue("foo(1px)", syntax("<length>")), null);
+		assert.equal(renderValue("calc(1px) 2px", syntax("<length>")), null);
+		assert.equal(renderValue("calc(1fr)", syntax("<flex>")), null);
+	});
+
+	it("keeps math functions intact in lists", () => {
+		assert.equal(
+			renderValue("calc(1px + 2px) 3px", syntax("<length>+")),
+			"calc(1px + 2px) 3px",
+		);
+	});
+});
+
+describe("union syntax", () => {
+	it("recognises | between types and keywords", () => {
+		assert.ok(isKnownSyntax("<length> | auto"));
+		assert.ok(isKnownSyntax("<length-percentage> | auto | fit-content"));
+		assert.ok(isKnownSyntax("<number> | <length>+"));
+		assert.ok(!isKnownSyntax("<length> | <weird>"));
+		assert.ok(!isKnownSyntax("<length> | inherit"));
+	});
+
+	it("renders the first component the value parses as", () => {
+		const type = syntax("<length-percentage> | auto | fit-content");
+		assert.equal(renderValue("20rem", type), "20rem");
+		assert.equal(renderValue("min(100%, 40rem)", type), "min(100%, 40rem)");
+		assert.equal(renderValue("fit-content", type), "fit-content");
+		assert.equal(renderValue("auto", type), "auto");
+	});
+
+	it("matches keywords exactly", () => {
+		const type = syntax("<length> | auto");
+		assert.equal(renderValue("AUTO", type), null);
+		assert.equal(renderValue("none", type), null);
+	});
+
+	it("renders strings quoted when that component matches", () => {
+		assert.equal(renderValue("hi", syntax("<number> | <string>")), '"hi"');
+		assert.equal(renderValue("2", syntax("<number> | <string>")), "2");
+	});
+});
